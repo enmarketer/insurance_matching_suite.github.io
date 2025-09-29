@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Insurance Matching Suite (Bilingual)</title>
+<style>
+  :root{ --bg:#0b1020; --card:#ffffff; --ink:#0e0f12; --muted:#5b667a; --accent:#0d6efd; --ok:#0a7d28; --bad:#c21807;}
+  body{font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; margin:22px; background:#f5f7fb; color:var(--ink);}
+  header{margin-bottom:14px}
+  h1{margin:0 0 6px 0; font-size:22px}
+  .sub{color:var(--muted); font-size:14px}
+  .toolbar{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:12px 0 18px}
+  select,button{padding:9px 12px; border-radius:10px; border:1px solid #cbd3e1; background:#fff}
+  button{cursor:pointer; background:var(--ink); color:#fff; border-color:#0c1222}
+  button.secondary{background:#fff; color:var(--ink)}
+  .wrap{display:grid; grid-template-columns: 1fr 1fr; gap:22px}
+  .card{background:var(--card); border-radius:14px; box-shadow:0 6px 18px rgba(10,18,40,.06); padding:16px}
+  h2{margin:0 0 10px 0; font-size:18px}
+  .term-row{display:grid; grid-template-columns: 38px 1fr 120px; gap:10px; align-items:center; padding:8px 0; border-bottom:1px dashed #e7e9ef}
+  .term-row:last-child{border-bottom:0}
+  .definition{display:grid; grid-template-columns: 36px 1fr; gap:10px; padding:10px; border:1px dashed #e6e8f0; border-radius:10px; margin:10px 0; background:#fafbff}
+  .pill{display:inline-block; padding:2px 8px; border-radius:999px; font-weight:700; font-size:12px; border:1px solid #cbd3e1; background:#fff}
+  .answerRow.good{background:#f2fbf5}
+  .answerRow.bad{background:#fff6f6}
+  .muted{color:var(--muted)}
+  .result{margin-top:10px; font-weight:700}
+  .ok{color:var(--ok)} .bad{color:var(--bad)}
+  .tiny{font-size:12px}
+  .key{background:#f6f8fc; border:1px dashed #d9dfeb; padding:10px; border-radius:10px; margin-top:8px}
+  .foot{margin-top:14px; color:#7b86a2; font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Insurance Matching Suite</h1>
+  <div class="sub">Ejercicio de asociación bilingüe (Inglés/Español) con verificación automática y uso único de letras.</div>
+</header>
+
+<div class="toolbar">
+  <label><strong>Topic / Tema:</strong>
+    <select id="topicSel"></select>
+  </label>
+  <label><input type="checkbox" id="shuffleDefs" checked> Shuffle definitions / Mezclar definiciones</label>
+  <button id="checkBtn">Check / Verificar</button>
+  <button class="secondary" id="showBtn">Show solutions / Mostrar soluciones</button>
+  <button class="secondary" id="resetBtn">Reset / Reiniciar</button>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <h2>Terms / Términos</h2>
+    <div id="terms"></div>
+    <div id="score" class="result"></div>
+    <div id="feedback"></div>
+  </div>
+  <div class="card">
+    <h2>Definitions / Definiciones (match the letter)</h2>
+    <div id="definitions"></div>
+    <div class="key tiny muted">Tip: Each letter can be used once. / Cada letra se puede usar solo una vez.</div>
+  </div>
+</div>
+
+<div class="foot">Made for NJ/NY Life & Health exam prep • Supports: Contracts & Legal Concepts; Risk/Peril/Hazard; Insurance Foundations; Roles.</div>
+
+<script>
+// Utility
+function deepClone(o){ return JSON.parse(JSON.stringify(o)); }
+
+// Topics data: each has terms (with correct def id) and definitions (with stable ids).
+const TOPICS = {
+  "Contracts & Legal Concepts": {
+    terms: [
+      { id: 1, en:"Conditional", es:"Condicional", correctId:"C_conditional" },
+      { id: 2, en:"Unilateral", es:"Unilateral", correctId:"H_unilateral" },
+      { id: 3, en:"Contract of Adhesion", es:"Contrato de Adhesión", correctId:"F_adhesion" },
+      { id: 4, en:"Principle of Indemnity", es:"Principio de Indemnización", correctId:"I_indemnity" },
+      { id: 5, en:"Representation", es:"Declaración", correctId:"G_representation" },
+      { id: 6, en:"Misrepresentation", es:"Declaración Falsa", correctId:"D_misrep" },
+      { id: 7, en:"Warranty", es:"Garantía", correctId:"B_warranty" },
+      { id: 8, en:"Concealment", es:"Ocultamiento", correctId:"A_concealment" },
+      { id: 9, en:"Fraud", es:"Fraude", correctId:"E_fraud" }
+    ],
+    defs: [
+      { id:"A_concealment", en:"When an applicant fails to make known a material fact.", es:"Cuando un solicitante no da a conocer un hecho esencial." },
+      { id:"B_warranty", en:"A statement guaranteed to be true; coverage may hinge on it.", es:"Declaración garantizada como verdadera; la cobertura puede depender de su veracidad." },
+      { id:"C_conditional", en:"Both parties must perform duties and follow rules to make the contract enforceable.", es:"Ambas partes deben cumplir deberes y reglas para que el contrato sea ejecutable." },
+      { id:"D_misrep", en:"False statement on the application that can void the contract if material.", es:"Declaración falsa en la solicitud que puede anular el contrato si es esencial." },
+      { id:"E_fraud", en:"Intentional deceit or concealment of material facts to cause injury or gain benefits.", es:"Engaño u ocultamiento intencional de hechos esenciales para causar daño u obtener beneficios." },
+      { id:"F_adhesion", en:"Insurer prepares the contract; terms are not negotiable.", es:"La aseguradora prepara el contrato; los términos no son negociables." },
+      { id:"G_representation", en:"Statement made on the application believed true to one’s knowledge.", es:"Declaración hecha en la solicitud que se cree verdadera según el propio conocimiento." },
+      { id:"H_unilateral", en:"Only the insurer is legally bound after premium is paid.", es:"Solo la aseguradora queda legalmente obligada tras el pago de la prima." },
+      { id:"I_indemnity", en:"Insured is restored to original financial position prior to loss.", es:"El asegurado es restituido a su posición financiera original previa a la pérdida." }
+    ]
+  },
+
+  "Risk / Peril / Hazard": {
+    terms: [
+      { id: 1, en:"Pure Risk", es:"Riesgo Puro", correctId:"pure" },
+      { id: 2, en:"Speculative Risk", es:"Riesgo Especulativo", correctId:"spec" },
+      { id: 3, en:"Peril", es:"Peligro (Causa de pérdida)", correctId:"peril" },
+      { id: 4, en:"Hazard", es:"Exposición/Condición que aumenta la pérdida", correctId:"hazard" },
+      { id: 5, en:"Physical Hazard", es:"Riesgo Físico", correctId:"phys" },
+      { id: 6, en:"Moral Hazard", es:"Riesgo Moral", correctId:"moral" },
+      { id: 7, en:"Morale Hazard", es:"Riesgo Morale (actitud descuidada)", correctId:"morale" },
+      { id: 8, en:"Loss", es:"Pérdida", correctId:"loss" },
+      { id: 9, en:"Exposure", es:"Exposición (unidad de riesgo)", correctId:"exposure" }
+    ],
+    defs: [
+      { id:"peril", en:"Immediate cause of loss (e.g., fire, accident, sickness).", es:"Causa inmediata de la pérdida (p.ej., incendio, accidente, enfermedad)." },
+      { id:"hazard", en:"Condition that increases the chance of loss.", es:"Condición que incrementa la probabilidad de pérdida." },
+      { id:"phys", en:"Tangible condition raising risk (e.g., wet floor, faulty wiring).", es:"Condición tangible que aumenta el riesgo (piso mojado, cableado defectuoso)." },
+      { id:"moral", en:"Dishonest tendencies (e.g., staging a loss for claim).", es:"Tendencias deshonestas (p.ej., provocar una pérdida para cobrar)." },
+      { id:"morale", en:"Careless attitude because one is insured (e.g., leaving car unlocked).", es:"Actitud descuidada por estar asegurado (dejar el carro abierto)." },
+      { id:"pure", en:"Only loss or no loss; never gain (e.g., illness, accident).", es:"Solo pérdida o no pérdida; nunca ganancia (enfermedad, accidente)." },
+      { id:"spec", en:"Possibility of loss OR gain (e.g., investing, gambling). Not insurable.", es:"Posibilidad de pérdida O ganancia (invertir, apostar). No asegurable." },
+      { id:"loss", en:"Unintentional decline or reduction in value.", es:"Disminución o daño no intencional del valor." },
+      { id:"exposure", en:"Unit of measure used to assess risk (people, property, operations).", es:"Unidad para medir riesgo (personas, bienes, operaciones)." }
+    ]
+  },
+
+  "Insurance Foundations": {
+    terms: [
+      { id: 1, en:"Insurance", es:"Seguro", correctId:"ins" },
+      { id: 2, en:"Risk Transfer", es:"Transferencia del Riesgo", correctId:"transfer" },
+      { id: 3, en:"Sharing of Loss", es:"Compartir la Pérdida", correctId:"share" },
+      { id: 4, en:"Reduces Uncertainty/Anxiety", es:"Reduce la Incertidumbre/Ansiedad", correctId:"anxiety" },
+      { id: 5, en:"Law of Large Numbers", es:"Ley de los Grandes Números", correctId:"lln" },
+      { id: 6, en:"Adverse Selection", es:"Selección Adversa", correctId:"adverse" },
+      { id: 7, en:"Underwriting", es:"Suscripción", correctId:"uw" },
+      { id: 8, en:"Insurable Interest", es:"Interés Asegurable", correctId:"insInt" },
+      { id: 9, en:"Indemnity (Principle)", es:"Indemnización (Principio)", correctId:"indem" }
+    ],
+    defs: [
+      { id:"ins", en:"Exchange of a small certain premium to protect against a large uncertain loss.", es:"Pago de una prima pequeña y cierta para protegerse de una pérdida grande e incierta." },
+      { id:"transfer", en:"Primary purpose of insurance: shift risk from insured to insurer.", es:"Propósito principal del seguro: trasladar el riesgo del asegurado al asegurador." },
+      { id:"share", en:"Losses are pooled across many insureds.", es:"Las pérdidas se comparten entre muchos asegurados." },
+      { id:"anxiety", en:"Insurance stabilizes outcomes and provides peace of mind.", es:"El seguro estabiliza resultados y da tranquilidad." },
+      { id:"lln", en:"Larger groups make losses more predictable.", es:"Entre más grande el grupo, más predecibles las pérdidas." },
+      { id:"adverse", en:"Those with higher risk are more likely to seek insurance.", es:"Quienes tienen mayor riesgo buscan más el seguro." },
+      { id:"uw", en:"Process of selecting and classifying risks and setting premiums.", es:"Proceso de seleccionar y clasificar riesgos y fijar primas." },
+      { id:"insInt", en:"Potential of financial loss must exist at application.", es:"Debe existir potencial de pérdida financiera al momento de la solicitud." },
+      { id:"indem", en:"Restore, not enrich, the insured after loss.", es:"Restituir, no enriquecer, al asegurado tras la pérdida." }
+    ]
+  },
+
+  "Roles": {
+    terms: [
+      { id: 1, en:"Agent", es:"Agente", correctId:"agent" },
+      { id: 2, en:"Broker", es:"Broker/Corredor", correctId:"broker" },
+      { id: 3, en:"Producer", es:"Productor", correctId:"producer" },
+      { id: 4, en:"Consultant", es:"Consultor", correctId:"consult" },
+      { id: 5, en:"Applicant", es:"Solicitante", correctId:"applicant" },
+      { id: 6, en:"Policyowner", es:"Titular de Póliza", correctId:"owner" },
+      { id: 7, en:"Insured", es:"Asegurado", correctId:"insured" },
+      { id: 8, en:"Beneficiary", es:"Beneficiario", correctId:"beneficiary" },
+      { id: 9, en:"Underwriter", es:"Suscriptor", correctId:"uw" }
+    ],
+    defs: [
+      { id:"agent", en:"Represents the insurer; authorized to solicit and service policies.", es:"Representa a la aseguradora; autorizado para vender y dar servicio." },
+      { id:"broker", en:"Represents the client; places business with insurers.", es:"Representa al cliente; coloca negocios con aseguradoras." },
+      { id:"producer", en:"Generic term for someone licensed to sell insurance.", es:"Término general para quien vende seguros con licencia." },
+      { id:"consult", en:"Independent advisor providing analysis and recommendations.", es:"Asesor independiente que brinda análisis y recomendaciones." },
+      { id:"applicant", en:"Person who applies for insurance.", es:"Persona que solicita el seguro." },
+      { id:"owner", en:"Holds policy rights (may be different from the insured).", es:"Posee los derechos de la póliza (puede ser distinto del asegurado)." },
+      { id:"insured", en:"Person or entity protected by the policy.", es:"Persona o entidad protegida por la póliza." },
+      { id:"beneficiary", en:"Receives policy benefits (e.g., death benefit).", es:"Recibe los beneficios de la póliza (p. ej., beneficio por fallecimiento)." },
+      { id:"uw", en:"Evaluates risk and decides acceptance and premium.", es:"Evalúa el riesgo y decide aceptación y prima." }
+    ]
+  }
+};
+
+// State
+let currentTopicKey = Object.keys(TOPICS)[0];
+let currentRender = null;
+
+const topicSel = document.getElementById('topicSel');
+const shuffleDefsEl = document.getElementById('shuffleDefs');
+const termsContainer = document.getElementById('terms');
+const defsContainer = document.getElementById('definitions');
+const scoreEl = document.getElementById('score');
+const feedbackEl = document.getElementById('feedback');
+
+// Populate topics
+Object.keys(TOPICS).forEach(k => {
+  const opt = document.createElement('option');
+  opt.value = k; opt.textContent = k;
+  topicSel.appendChild(opt);
+});
+
+topicSel.addEventListener('change', () => { currentTopicKey = topicSel.value; render(); });
+
+function AtoZ(n){ return Array.from({length:n}, (_,i)=>String.fromCharCode(65+i)); }
+
+function shuffle(arr){
+  const a = arr.slice();
+  for(let i=a.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+// Render function builds letters map based on (maybe shuffled) definitions
+function render(){
+  const topic = deepClone(TOPICS[currentTopicKey]);
+  // Build letter mapping
+  const defs = shuffleDefsEl.checked ? shuffle(topic.defs) : topic.defs;
+  const letters = AtoZ(defs.length);
+  const letterByDefId = {};
+  defs.forEach((d, idx) => { letterByDefId[d.id] = letters[idx]; });
+
+  // Terms listing with selects
+  termsContainer.innerHTML = "";
+  feedbackEl.innerHTML = ""; scoreEl.textContent = "";
+
+  topic.terms.forEach((t, idx) => {
+    const row = document.createElement('div');
+    row.className = 'term-row answerRow';
+    row.dataset.termId = t.id;
+
+    const num = document.createElement('div'); num.textContent = (idx+1)+".";
+    const label = document.createElement('div');
+    label.innerHTML = `<strong>${t.en}</strong> <span class="muted">/ ${t.es}</span>`;
+
+    const sel = document.createElement('select');
+    sel.dataset.termId = t.id;
+    sel.innerHTML = `<option value="">—</option>` + letters.map(L => `<option value="${L}">${L}</option>`).join('');
+    sel.addEventListener('change', () => enforceUniqueLetters());
+
+    row.appendChild(num); row.appendChild(label); row.appendChild(sel);
+    termsContainer.appendChild(row);
+  });
+
+  // Definitions panel
+  defsContainer.innerHTML = "";
+  defs.forEach((d, idx) => {
+    const box = document.createElement('div');
+    box.className = 'definition';
+    const L = letters[idx];
+    box.innerHTML = `<div class="pill">${L}</div><div><strong>${d.en}</strong><br><span class="muted">${d.es}</span></div>`;
+    defsContainer.appendChild(box);
+  });
+
+  // Save render state so handlers can access correct letters
+  currentRender = { letters, letterByDefId, topic };
+  enforceUniqueLetters();
+}
+
+function enforceUniqueLetters(){
+  const selects = Array.from(termsContainer.querySelectorAll('select'));
+  const chosen = selects.map(s => s.value).filter(Boolean);
+  selects.forEach(sel => {
+    const myVal = sel.value;
+    Array.from(sel.options).forEach(opt => {
+      if(!opt.value) return;
+      const usedElsewhere = chosen.includes(opt.value) && opt.value !== myVal;
+      opt.disabled = usedElsewhere;
+    });
+  });
+}
+
+function checkAnswers(){
+  const { topic, letterByDefId } = currentRender;
+  const selects = Array.from(termsContainer.querySelectorAll('select'));
+  let correct = 0;
+  feedbackEl.innerHTML = "";
+  selects.forEach(sel => {
+    const termId = parseInt(sel.dataset.termId,10);
+    const t = topic.terms.find(x => x.id === termId);
+    const expectedLetter = letterByDefId[t.correctId];
+    const row = sel.closest('.answerRow');
+    row.classList.remove('good','bad');
+    if(sel.value === expectedLetter){
+      correct++; row.classList.add('good');
+    }else{
+      row.classList.add('bad');
+    }
+  });
+  scoreEl.innerHTML = `Score / Puntaje: <span class="${correct===currentRender.letters.length?'ok':'bad'}">${correct} / ${currentRender.letters.length}</span>`;
+
+  // Detailed feedback
+  const block = document.createElement('div');
+  block.className = 'tiny';
+  currentRender.topic.terms.forEach(t => {
+    const expected = letterByDefId[t.correctId];
+    const userSel = (termsContainer.querySelector(`select[data-term-id="${t.id}"]`)||{}).value || "—";
+    const ok = expected === userSel;
+    const row = document.createElement('div');
+    row.innerHTML = `<span class="pill ${ok?'ok':'bad'}" style="color:#fff; background:${ok?'#0a7d28':'#c21807'}">${ok?'✓':'✗'}</span>
+    <strong>${t.en}</strong> / ${t.es} — Your: <b>${userSel}</b> • Correct: <b>${expected}</b>`;
+    block.appendChild(row);
+  });
+  feedbackEl.appendChild(block);
+}
+
+function resetAll(){
+  Array.from(termsContainer.querySelectorAll('select')).forEach(s => s.value = "");
+  enforceUniqueLetters();
+  scoreEl.textContent = ""; feedbackEl.innerHTML = "";
+  Array.from(termsContainer.querySelectorAll('.answerRow')).forEach(r => r.classList.remove('good','bad'));
+}
+
+function showSolutions(){
+  const { topic, letterByDefId } = currentRender;
+  const selects = Array.from(termsContainer.querySelectorAll('select'));
+  selects.forEach(sel => {
+    const t = topic.terms.find(x => x.id === parseInt(sel.dataset.termId,10));
+    sel.value = letterByDefId[t.correctId];
+  });
+  enforceUniqueLetters();
+  checkAnswers();
+}
+
+// Wire buttons
+document.getElementById('checkBtn').addEventListener('click', checkAnswers);
+document.getElementById('resetBtn').addEventListener('click', resetAll);
+document.getElementById('showBtn').addEventListener('click', showSolutions);
+
+// Initial selection & render
+document.getElementById('topicSel').value = Object.keys(TOPICS)[0];
+render();
+</script>
+</body>
+</html>
